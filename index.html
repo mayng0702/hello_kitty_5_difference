@@ -1,0 +1,967 @@
+
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hello Kitty 找不同！</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Tone.js 產生「叮」聲與可愛音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- 引入圓潤可愛字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Zen Maru Gothic', sans-serif;
+            background-color: #FFF0F6;
+            background-image: radial-gradient(#FBCFE8 2.5px, transparent 2.5px);
+            background-size: 24px 24px;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 可愛立體按鈕 */
+        .kawaii-btn {
+            transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s ease;
+            box-shadow: 0 5px 0 #DB2777;
+        }
+        .kawaii-btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 0px 0 #DB2777;
+        }
+
+        /* 黃色圓圈彈出動畫 */
+        @keyframes yellowRingPop {
+            0% { transform: scale(0.4); opacity: 0; }
+            65% { transform: scale(1.08); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .yellow-circle-mark {
+            animation: yellowRingPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+            border: 4px solid #FACC15;
+            box-shadow: 0 0 14px rgba(250, 204, 21, 0.9), inset 0 0 8px rgba(250, 204, 21, 0.4);
+        }
+
+        /* +1分 向上飄浮動畫 */
+        @keyframes floatScore {
+            0% { transform: translateY(8px) scale(0.6); opacity: 0; }
+            30% { transform: translateY(-8px) scale(1.2); opacity: 1; }
+            80% { transform: translateY(-20px) scale(1); opacity: 1; }
+            100% { transform: translateY(-28px) scale(0.9); opacity: 0; }
+        }
+        .plus-one-pop {
+            animation: floatScore 1.1s ease-out forwards;
+        }
+
+        /* 答錯輕微震動動畫（不扣分、不出紅交叉） */
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            50% { transform: translateX(6px); }
+            75% { transform: translateX(-4px); }
+        }
+        .animate-gentle-shake {
+            animation: gentleShake 0.35s ease-in-out;
+        }
+
+        /* 夾公仔機格子光澤 */
+        .claw-slot {
+            background: linear-gradient(180deg, #FFFFFF 0%, #FDF2F8 100%);
+            border: 3px solid #F472B6;
+            box-shadow: inset 0 3px 6px rgba(244, 114, 182, 0.15), 0 4px 0 #F9A8D4;
+        }
+
+        /* 1:1 實體尺寸卡片：高 3cm × 寬 8cm */
+        .kitty-1to1-card {
+            width: 8cm;
+            height: 3cm;
+            max-width: 100%;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between pb-6 text-stone-700">
+
+    <!-- ==================== 頂部：粉紅色背景 + 大字「找不同！」+ 今日分數 + 右上角15分鐘小鬧鐘 ==================== -->
+    <header class="bg-gradient-to-r from-pink-400 via-pink-500 to-rose-400 text-white shadow-lg rounded-b-[2rem] px-3 sm:px-6 py-3.5 border-b-4 border-pink-600 relative">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <!-- 左側：今日分數 -->
+            <div class="bg-white/95 text-pink-600 rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-2 shadow border-2 border-pink-200 shrink-0">
+                <span class="text-xl sm:text-2xl">⭐</span>
+                <div>
+                    <div class="text-[10px] sm:text-xs font-bold text-stone-400 leading-none">今日分數</div>
+                    <div class="text-lg sm:text-2xl font-black text-rose-500 leading-tight" id="score-display">0 分</div>
+                </div>
+            </div>
+
+            <!-- 中間：大字標題「找不同！」 -->
+            <div class="text-center flex-1">
+                <h1 class="text-2xl sm:text-4xl font-black tracking-wider drop-shadow-[0_3px_0_rgba(190,24,93,0.6)]">
+                    🎀 找不同！
+                </h1>
+                <div class="inline-flex items-center gap-1.5 bg-pink-600/60 px-3 py-0.5 rounded-full text-[11px] sm:text-xs font-bold mt-1">
+                    <span id="level-badge">Level 1 - 易</span>
+                    <span>•</span>
+                    <span id="level-train">訓練：顏色觀察</span>
+                </div>
+            </div>
+
+            <!-- 右上角：15分鐘小鬧鐘 -->
+            <div class="bg-amber-100 text-amber-900 rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center gap-1.5 shadow border-2 border-amber-300 shrink-0" title="玩滿15分鐘要休息喔！">
+                <span class="text-lg sm:text-xl animate-pulse">⏰</span>
+                <div class="text-right">
+                    <div class="text-[10px] font-bold text-amber-700 leading-none">護眼鬧鐘</div>
+                    <div class="text-xs sm:text-sm font-black font-mono leading-tight" id="timer-display">15:00</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== 中間主遊戲區：第一行2個、第二行3個 (高3cm 寬8cm) ==================== -->
+    <main class="max-w-5xl w-full mx-auto px-2 sm:px-4 my-auto py-4 flex flex-col items-center">
+
+        <!-- 關卡進度與溫柔提示列 -->
+        <div class="w-full max-w-4xl flex flex-wrap items-center justify-between gap-2 mb-3 px-2">
+            <div class="flex items-center gap-2">
+                <span class="bg-white border-2 border-pink-300 text-pink-600 font-black px-3 py-1 rounded-full text-xs sm:text-sm shadow-xs">
+                    第 <span id="round-display">1</span> 局
+                </span>
+                <span class="text-xs font-bold text-stone-500">
+                    (再過 <span id="rounds-to-next" class="text-pink-600 font-black">5</span> 局升級！)
+                </span>
+            </div>
+
+            <!-- 溫柔回饋訊息區 -->
+            <div id="feedback-banner" class="bg-white/90 border-2 border-pink-200 px-4 py-1 rounded-full font-black text-sm sm:text-base text-pink-600 shadow-xs transition-all">
+                👀 5 隻入面邊一隻唔同呢？
+            </div>
+        </div>
+
+        <!-- 5 隻 Kitty：第一行 2 個 + 第二行 3 個 (高 3cm × 寬 8cm) -->
+        <div class="w-full bg-white/85 border-4 border-pink-300 rounded-[2rem] p-3 sm:p-5 shadow-xl overflow-x-auto">
+            <div class="flex flex-col items-center gap-3 sm:gap-4 w-full" id="kitty-row-container">
+                <!-- 第一行 2 個、第二行 3 個由 JS 產生 -->
+            </div>
+
+            <!-- 過關後出現的下一局按鈕 -->
+            <div class="h-12 flex items-center justify-center mt-3">
+                <button onclick="nextRound()" id="next-btn" class="hidden kawaii-btn bg-emerald-500 hover:bg-emerald-600 text-white font-black px-8 py-2 rounded-2xl text-base sm:text-lg" style="box-shadow: 0 4px 0 #059669;">
+                    下一局 ➡️
+                </button>
+                <p id="sub-hint" class="text-xs sm:text-sm font-bold text-stone-400">
+                    搵出唯一唔同嗰隻，撳落去就有黃色圓圈 +5分！
+                </p>
+            </div>
+        </div>
+
+        <!-- 零食互動吃播小舞台 (當兌換曲奇或雪糕時，Kitty 會食俾你睇！) -->
+        <div id="eating-stage" class="hidden mt-3 bg-amber-50 border-3 border-amber-300 rounded-2xl px-4 py-2 flex items-center gap-3 shadow-md animate-bounce">
+            <span id="eating-emoji" class="text-3xl">🍪</span>
+            <span id="eating-text" class="font-black text-sm text-amber-900">Kitty 正在開心地吃曲奇！好好味呀～</span>
+        </div>
+
+    </main>
+
+    <!-- ==================== 下面：一個大掣「換禮品」 ==================== -->
+    <footer class="max-w-md w-full mx-auto px-4 pt-2">
+        <button onclick="openGiftShop()" class="kawaii-btn w-full bg-gradient-to-r from-pink-500 via-rose-500 to-pink-500 hover:brightness-105 text-white font-black py-3.5 sm:py-4 rounded-3xl text-xl sm:text-2xl flex items-center justify-center gap-3 border-2 border-pink-300">
+            <span class="text-2xl sm:text-3xl">🎁</span>
+            <span>換禮品</span>
+            <span class="bg-white/25 text-xs sm:text-sm px-2.5 py-0.5 rounded-full">夾公仔禮品店</span>
+        </button>
+    </footer>
+
+    <!-- ==================== 夾公仔機風格禮品店 Modal ==================== -->
+    <div id="shop-modal" class="fixed inset-0 z-40 hidden bg-black/50 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+        <div class="bg-[#FFF5F9] border-4 border-pink-500 rounded-[2rem] max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+
+            <!-- 夾公仔機頂部燈箱招牌 -->
+            <div class="bg-gradient-to-r from-pink-500 via-rose-400 to-pink-500 text-white px-4 py-3 flex items-center justify-between border-b-4 border-pink-600">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🕹️</span>
+                    <div>
+                        <h2 class="text-lg sm:text-2xl font-black tracking-wide">Hello Kitty 夾公仔禮品店</h2>
+                        <p class="text-[11px] sm:text-xs font-bold text-pink-100">換咗嘅衫、皮膚同髮飾，下一局即刻著上身！</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="bg-white text-pink-600 font-black px-3 py-1 rounded-xl text-sm sm:text-base shadow">
+                        ⭐ <span id="shop-score-display">0</span> 分
+                    </div>
+                    <button onclick="closeGiftShop()" class="bg-pink-700 hover:bg-pink-800 text-white font-black w-9 h-9 rounded-full flex items-center justify-center text-lg">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4 大分類分頁按鈕 -->
+            <div class="grid grid-cols-4 gap-1.5 p-2.5 bg-pink-100 border-b-2 border-pink-200">
+                <button onclick="setShopTab('accessory')" class="shop-tab-btn py-2 px-1 rounded-xl font-black text-xs sm:text-sm bg-pink-500 text-white shadow" data-tab="accessory">
+                    🎀 1. 髮飾
+                </button>
+                <button onclick="setShopTab('snack')" class="shop-tab-btn py-2 px-1 rounded-xl font-black text-xs sm:text-sm bg-white text-pink-600" data-tab="snack">
+                    🍪 2. 零食
+                </button>
+                <button onclick="setShopTab('style')" class="shop-tab-btn py-2 px-1 rounded-xl font-black text-xs sm:text-sm bg-white text-pink-600" data-tab="style">
+                    👗 3. 衫/皮膚
+                </button>
+                <button onclick="setShopTab('limited')" class="shop-tab-btn py-2 px-1 rounded-xl font-black text-xs sm:text-sm bg-white text-pink-600" data-tab="limited">
+                    👑 4. 限量版
+                </button>
+            </div>
+
+            <!-- 夾公仔機一格格商品展示區 -->
+            <div class="p-3 sm:p-5 overflow-y-auto flex-1 space-y-4">
+                <!-- 目前造型即時預覽小bar -->
+                <div class="bg-white border-2 border-pink-300 rounded-2xl p-2.5 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-14 h-14 rounded-xl bg-sky-100 border-2 border-pink-200 p-1 shrink-0" id="shop-mini-preview"></div>
+                        <div>
+                            <div class="text-xs font-black text-pink-600">✨ 目前著緊嘅造型：</div>
+                            <div class="text-xs sm:text-sm font-bold text-stone-600" id="current-look-text">預設經典造型</div>
+                        </div>
+                    </div>
+                    <button onclick="resetDefaultLook()" class="text-[11px] font-bold text-stone-400 hover:text-pink-500 underline shrink-0">
+                        著返原裝
+                    </button>
+                </div>
+
+                <!-- 格子網格 -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="claw-grid">
+                    <!-- 由 JS 渲染一格格禮品 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 家長設定真實獎勵 Modal (25分真實獎勵) ==================== -->
+    <div id="parent-reward-modal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-amber-400 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <div class="text-5xl mb-2">🎟️</div>
+            <h3 class="text-xl font-black text-amber-600 mb-1">家長真實獎勵券</h3>
+            <p class="text-xs font-bold text-stone-500 mb-3">爸爸媽媽可以設定真實獎品，儲夠 25 分就可以兌換！</p>
+            <input type="text" id="real-reward-input" class="w-full border-2 border-amber-300 rounded-xl px-3 py-2 font-bold text-center text-stone-700 mb-4 focus:outline-none focus:border-pink-500" placeholder="例如：食一次雪糕 / 去公園玩" value="食一次雪糕 🍦">
+            <div class="flex gap-2">
+                <button onclick="closeParentModal()" class="flex-1 bg-stone-200 text-stone-600 font-black py-2.5 rounded-xl">取消</button>
+                <button onclick="saveRealReward()" class="flex-1 bg-amber-500 text-white font-black py-2.5 rounded-xl shadow">儲存設定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 15分鐘護眼時間到休息提醒 Modal ==================== -->
+    <div id="timesup-modal" class="fixed inset-0 z-50 hidden bg-pink-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-pink-400 rounded-[2rem] max-w-sm w-full p-6 text-center shadow-2xl">
+            <div class="w-28 h-28 mx-auto mb-3 bg-sky-100 rounded-full p-2 border-4 border-pink-300" id="timesup-kitty"></div>
+            <h3 class="text-2xl font-black text-pink-600 mb-2">⏰ 15 分鐘到喇！</h3>
+            <p class="text-lg font-black text-stone-700 mb-2">「今日玩夠喇，聽日再玩！」</p>
+            <p class="text-xs font-bold text-stone-500 mb-5">讓眼睛休息一下，飲啖水，做個乖寶寶 💖</p>
+            <button onclick="resetTimerForParent()" class="text-xs font-bold text-pink-400 underline">
+                家長延長 15 分鐘
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== 通用可愛通知框 (取代 alert) ==================== -->
+    <div id="msg-modal" class="fixed inset-0 z-50 hidden bg-black/45 flex items-center justify-center p-4">
+        <div class="bg-white border-4 border-pink-400 rounded-3xl max-w-xs w-full p-5 text-center shadow-2xl">
+            <div id="msg-icon" class="text-5xl mb-2">🎉</div>
+            <h3 id="msg-title" class="text-xl font-black text-pink-600 mb-1">好耶！</h3>
+            <p id="msg-body" class="text-sm font-bold text-stone-600 mb-4">成功換到禮物！</p>
+            <button onclick="closeMsgModal()" class="kawaii-btn bg-pink-500 text-white font-black w-full py-2.5 rounded-2xl">
+                知道喇 💖
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== 1. 遊戲核心狀態 ====================
+        const state = {
+            score: 0,
+            round: 1,               // 目前第幾局 (每玩 5 局升 1 級)
+            solvedThisRound: false,
+            cards: [],
+            secondsLeft: 15 * 60,   // 15分鐘護眼鬧鐘 (900秒)
+            timerExpired: false,
+            realRewardText: '食一次雪糕 🍦',
+            unlocked: ['acc_default'],
+            // 當前穿戴的造型 (換完即刻著上身，下一局即刻見到！)
+            equipped: {
+                accessory: 'acc_default', // 髮飾
+                outfit: 'out_default',    // 衫/裙
+                skin: 'skin_default',     // 皮膚顏色
+                limited: null             // 限量版整套造型
+            }
+        };
+
+        // ==================== 2. 6 大難度關卡設定 (每 5 局升 1 級) ====================
+        const levelConfigs = [
+            { level: 1, title: 'Level 1 - 易', train: '顏色觀察', type: 'bow_color' },
+            { level: 2, title: 'Level 2 - 易', train: '顏色 + 記憶', type: 'shirt_color' },
+            { level: 3, title: 'Level 3 - 中', train: '表情觀察', type: 'expression' },
+            { level: 4, title: 'Level 4 - 中', train: '細心觀察', type: 'whiskers' },
+            { level: 5, title: 'Level 5 - 難', train: '方向感', type: 'bow_side' },
+            { level: 6, title: 'Level 6 - 難', train: '專注力', type: 'double_diff' }
+        ];
+
+        // ==================== 3. 禮品店 4 大類資料庫 ====================
+        const shopItems = [
+            // 1. 髮飾
+            { id: 'acc_pink_bow', tab: 'accessory', slot: 'accessory', name: '粉紅蝴蝶結', cost: 5, icon: '🎀', desc: '甜美粉紅色大蝴蝶結' },
+            { id: 'acc_purple_bow', tab: 'accessory', slot: 'accessory', name: '紫色蝴蝶結', cost: 8, icon: '💜', desc: '夢幻薰衣草紫蝴蝶結' },
+            { id: 'acc_star_clip', tab: 'accessory', slot: 'accessory', name: '星星髮夾', cost: 12, icon: '⭐', desc: '閃亮亮黃色星星髮夾' },
+            { id: 'acc_crown', tab: 'accessory', slot: 'accessory', name: '皇冠髮飾', cost: 15, icon: '👑', desc: '小公主金色皇冠' },
+
+            // 2. 零食 (虛擬 + 現實結合)
+            { id: 'snk_cookie', tab: 'snack', slot: 'snack', name: '虛擬曲奇', cost: 10, icon: '🍪', desc: 'Kitty 會即刻食俾你睇！' },
+            { id: 'snk_icecream', tab: 'snack', slot: 'snack', name: '虛擬雪糕', cost: 18, icon: '🍨', desc: '士多啤梨雙球雪糕！' },
+            { id: 'snk_real', tab: 'snack', slot: 'real', name: '真實獎勵券', cost: 25, icon: '🎟️', desc: '爸爸媽媽兌現真實獎勵！' },
+
+            // 3. 皮膚顏色 / 衫
+            { id: 'out_blue_dress', tab: 'style', slot: 'outfit', name: '換衫 - 藍色裙', cost: 40, icon: '👗', desc: '優雅天藍色連身裙' },
+            { id: 'out_rainbow_dress', tab: 'style', slot: 'outfit', name: '換衫 - 彩虹裙', cost: 40, icon: '🌈', desc: '七彩繽紛夢幻彩虹裙' },
+            { id: 'skin_pink', tab: 'style', slot: 'skin', name: '粉紅色 Kitty', cost: 30, icon: '🌸', desc: '士多啤梨牛奶粉紅皮膚' },
+            { id: 'skin_mint', tab: 'style', slot: 'skin', name: '薄荷綠 Kitty', cost: 40, icon: '🍃', desc: '清新薄荷綠皮膚' },
+            { id: 'skin_gold', tab: 'style', slot: 'skin', name: '金色限量版 Kitty', cost: 50, icon: '✨', desc: '閃耀黃金色特別皮膚' },
+
+            // 4. 限量版
+            { id: 'lim_xmas', tab: 'limited', slot: 'limited', name: '聖誕版 Kitty', cost: 40, icon: '🎅', desc: '聖誕紅帽 + 聖誕老人裝' },
+            { id: 'lim_bday', tab: 'limited', slot: 'limited', name: '生日版 Kitty', cost: 40, icon: '🎂', desc: '派對生日帽 + 華麗禮服' }
+        ];
+
+        // ==================== 4. 音效系統 (Tone.js) ====================
+        function playSound(kind) {
+            try {
+                if (typeof Tone === 'undefined') return;
+                if (Tone.context.state !== 'running') Tone.start();
+                const synth = new Tone.Synth({
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.005, decay: 0.15, sustain: 0.05, release: 0.3 }
+                }).toDestination();
+                const now = Tone.now();
+
+                if (kind === 'ding') {
+                    // 清脆「叮」一聲 +1分
+                    synth.triggerAttackRelease('B5', '16n', now);
+                    synth.triggerAttackRelease('E6', '8n', now + 0.07);
+                } else if (kind === 'wrong') {
+                    // 溫柔低音「咚」震一震
+                    synth.triggerAttackRelease('G3', '16n', now);
+                } else if (kind === 'gift') {
+                    // 換禮品開心旋律
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.08);
+                    synth.triggerAttackRelease('G5', '16n', now + 0.16);
+                    synth.triggerAttackRelease('C6', '8n', now + 0.24);
+                }
+            } catch (e) {}
+        }
+
+        // ==================== 5. 維基百科扁平風 Hello Kitty 繪圖引擎 ====================
+        function renderKittySVG(custom = {}) {
+            const eq = state.equipped;
+            const skinMode = custom.skin || eq.skin || 'skin_default';
+            const outfitMode = custom.outfit || eq.outfit || 'out_default';
+            const accMode = custom.accessory || eq.accessory || 'acc_default';
+            const limitedMode = custom.limited !== undefined ? custom.limited : eq.limited;
+
+            // 1. 決定皮膚顏色
+            let furColor = '#FFFFFF';
+            let bgColor = '#73B9D7';
+            if (skinMode === 'skin_pink') { furColor = '#FFD6E7'; bgColor = '#F472B6'; }
+            if (skinMode === 'skin_mint') { furColor = '#CCFBF1'; bgColor = '#34D399'; }
+            if (skinMode === 'skin_gold') { furColor = '#FDE047'; bgColor = '#F59E0B'; }
+            if (limitedMode === 'lim_xmas') { bgColor = '#DC2626'; }
+            if (limitedMode === 'lim_bday') { bgColor = '#A855F7'; }
+
+            // 2. 決定蝴蝶結顏色與方向
+            let bowColor = '#DF4C73';
+            if (accMode === 'acc_pink_bow') bowColor = '#FF69B4';
+            if (accMode === 'acc_purple_bow') bowColor = '#9333EA';
+            if (custom.bowColor) bowColor = custom.bowColor;
+
+            const bowSide = custom.bowSide || 'right';
+
+            // 3. 決定衫褲款式與顏色
+            let stripeColor = '#E66A8B';
+            let overallsColor = '#0A4B8C';
+            if (custom.shirtTheme === 'purple') {
+                stripeColor = '#9333EA';
+                overallsColor = '#581C87';
+            } else if (custom.shirtTheme === 'pink') {
+                stripeColor = '#EC4899';
+                overallsColor = '#BE185D';
+            }
+
+            let clothesSVG = '';
+            if (limitedMode === 'lim_xmas') {
+                clothesSVG = `
+                    <path d="M31 59 L69 59 L74 83 L26 83 Z" fill="#DC2626"/>
+                    <rect x="46" y="59" width="8" height="24" fill="#FFFFFF"/>
+                    <rect x="26" y="79" width="48" height="5" rx="2" fill="#FFFFFF"/>
+                    <circle cx="50" cy="67" r="2.2" fill="#FACC15"/>
+                    <circle cx="50" cy="74" r="2.2" fill="#FACC15"/>
+                `;
+            } else if (limitedMode === 'lim_bday') {
+                clothesSVG = `
+                    <path d="M32 59 L68 59 L76 84 L24 84 Z" fill="#F472B6"/>
+                    <path d="M27 72 Q50 78 73 72 L76 84 L24 84 Z" fill="#FACC15"/>
+                    <path d="M40 59 Q50 68 60 59 Z" fill="#FFFFFF"/>
+                `;
+            } else if (outfitMode === 'out_blue_dress' && !custom.shirtTheme) {
+                clothesSVG = `
+                    <path d="M32 59 L68 59 L75 84 L25 84 Z" fill="#38BDF8"/>
+                    <path d="M40 59 Q50 67 60 59 Z" fill="#FFFFFF"/>
+                    <circle cx="50" cy="69" r="2.5" fill="#FACC15"/>
+                `;
+            } else if (outfitMode === 'out_rainbow_dress' && !custom.shirtTheme) {
+                clothesSVG = `
+                    <defs>
+                        <linearGradient id="rainbowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stop-color="#F43F5E"/>
+                            <stop offset="33%" stop-color="#FACC15"/>
+                            <stop offset="66%" stop-color="#34D399"/>
+                            <stop offset="100%" stop-color="#60A5FA"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M32 59 L68 59 L75 84 L25 84 Z" fill="url(#rainbowGrad)"/>
+                    <path d="M40 59 Q50 67 60 59 Z" fill="#FFFFFF"/>
+                `;
+            } else {
+                clothesSVG = `
+                    <rect x="34" y="58" width="32" height="15" fill="#FFFFFF"/>
+                    <line x1="41" y1="60" x2="59" y2="60" stroke="${stripeColor}" stroke-width="2.2"/>
+                    <line x1="42" y1="63.5" x2="58" y2="63.5" stroke="${stripeColor}" stroke-width="2.2"/>
+                    <path d="M34 58 L41 58 L41 65 Q50 67 59 65 L59 58 L66 58 L69 82 L52 82 L52 79 L48 79 L48 82 L31 82 Z" fill="${overallsColor}"/>
+                    <circle cx="40" cy="68" r="2.8" fill="#FFFFFF"/>
+                    <circle cx="60" cy="68" r="2.8" fill="#FFFFFF"/>
+                `;
+            }
+
+            const armsSVG = `
+                <circle cx="27" cy="73" r="6.5" fill="${furColor}"/>
+                <path d="M34 59 L25 65 L29 71 L35 67 Z" fill="#FFFFFF"/>
+                <line x1="27" y1="64" x2="34" y2="61" stroke="${stripeColor}" stroke-width="2"/>
+                <line x1="28" y1="67.5" x2="35" y2="64.5" stroke="${stripeColor}" stroke-width="2"/>
+
+                <circle cx="75" cy="54" r="7.2" fill="${furColor}"/>
+                <path d="M65 59 L73 53 L77 60 L67 66 Z" fill="#FFFFFF"/>
+                <line x1="67" y1="60" x2="73" y2="56" stroke="${stripeColor}" stroke-width="2"/>
+                <line x1="68" y1="63" x2="75" y2="59" stroke="${stripeColor}" stroke-width="2"/>
+            `;
+
+            const expression = custom.expression || 'normal';
+            let faceFeatures = '';
+            if (expression === 'happy') {
+                faceFeatures = `
+                    <path d="M31 44 Q35 38 39 44" fill="none" stroke="#3F3F46" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M61 44 Q65 38 69 44" fill="none" stroke="#3F3F46" stroke-width="3" stroke-linecap="round"/>
+                    <ellipse cx="50" cy="48.5" rx="3.4" ry="2.2" fill="#F6C28B"/>
+                    <path d="M45 53 Q50 58 55 53 Z" fill="#F43F5E"/>
+                `;
+            } else {
+                faceFeatures = `
+                    <ellipse cx="35" cy="43.5" rx="2.6" ry="3.4" fill="#3F3F46"/>
+                    <ellipse cx="65" cy="43.5" rx="2.6" ry="3.4" fill="#3F3F46"/>
+                    <ellipse cx="50" cy="49" rx="3.6" ry="2.3" fill="#F6C28B"/>
+                `;
+            }
+
+            const whiskers = custom.whiskers || 6;
+            const whiskersSVG = `
+                <line x1="11" y1="39" x2="23" y2="41" stroke="#3F3F46" stroke-width="2.6" stroke-linecap="round"/>
+                <line x1="9" y1="45.5" x2="22" y2="45.5" stroke="#3F3F46" stroke-width="2.6" stroke-linecap="round"/>
+                <line x1="12" y1="52" x2="23" y2="50" stroke="#3F3F46" stroke-width="2.6" stroke-linecap="round"/>
+                <line x1="89" y1="39" x2="77" y2="41" stroke="#3F3F46" stroke-width="2.6" stroke-linecap="round"/>
+                <line x1="91" y1="45.5" x2="78" y2="45.5" stroke="#3F3F46" stroke-width="2.6" stroke-linecap="round"/>
+                ${whiskers === 6 ? `<line x1="88" y1="52" x2="77" y2="50" stroke="#3F3F46" stroke-width="2.6" stroke-linecap="round"/>` : ''}
+            `;
+
+            let headDecorSVG = '';
+            if (limitedMode === 'lim_xmas') {
+                headDecorSVG = `
+                    <path d="M27 25 L50 5 L73 25 Z" fill="#DC2626"/>
+                    <rect x="25" y="22" width="50" height="6" rx="3" fill="#FFFFFF"/>
+                    <circle cx="50" cy="5" r="4.5" fill="#FFFFFF"/>
+                `;
+            } else if (limitedMode === 'lim_bday') {
+                headDecorSVG = `
+                    <polygon points="38,23 50,4 62,23" fill="#FACC15"/>
+                    <circle cx="50" cy="4" r="3.5" fill="#EC4899"/>
+                    <circle cx="46" cy="15" r="2" fill="#38BDF8"/>
+                    <circle cx="54" cy="18" r="2" fill="#F43F5E"/>
+                `;
+            } else if (accMode === 'acc_crown' && !custom.bowColor && !custom.bowSide) {
+                headDecorSVG = `
+                    <path d="M36 22 L34 9 L43 16 L50 7 L57 16 L66 9 L64 22 Z" fill="#FACC15"/>
+                    <circle cx="50" cy="16" r="2.2" fill="#EC4899"/>
+                `;
+            } else if (accMode === 'acc_star_clip' && !custom.bowColor && !custom.bowSide) {
+                headDecorSVG = `
+                    <polygon points="67,10 70,17 78,17 72,22 74,29 67,25 60,29 62,22 56,17 64,17" fill="#FACC15"/>
+                `;
+            } else {
+                const bowTransform = bowSide === 'left'
+                    ? 'translate(100, 0) scale(-1, 1) rotate(22, 66, 21)'
+                    : 'rotate(22, 66, 21)';
+                headDecorSVG = `
+                    <g transform="${bowTransform}">
+                        <rect x="52" y="13" width="12" height="15" rx="5" fill="${bowColor}"/>
+                        <rect x="68" y="13" width="12" height="15" rx="5" fill="${bowColor}"/>
+                        <circle cx="66" cy="20.5" r="5.5" fill="${bowColor}" stroke="${furColor}" stroke-width="1.5"/>
+                    </g>
+                `;
+            }
+
+            return `
+                <svg viewBox="0 0 100 100" class="h-full w-auto max-w-full rounded-xl overflow-hidden">
+                    <rect x="0" y="0" width="100" height="100" fill="${bgColor}"/>
+                    <path d="M33 81 L33 89 Q33 93 41 93 Q49 93 49 89 L49 81 Z" fill="${furColor}"/>
+                    <path d="M51 81 L51 89 Q51 93 59 93 Q67 93 67 89 L67 81 Z" fill="${furColor}"/>
+                    ${armsSVG}
+                    ${clothesSVG}
+                    <path d="M23 35 L22 13 L41 22 Z" fill="${furColor}"/>
+                    <path d="M77 35 L78 13 L59 22 Z" fill="${furColor}"/>
+                    <ellipse cx="50" cy="41" rx="29" ry="21.5" fill="${furColor}"/>
+                    ${faceFeatures}
+                    ${whiskersSVG}
+                    ${headDecorSVG}
+                </svg>
+            `;
+        }
+
+        // ==================== 6. 出題邏輯 (每玩5局升1級，一行兩個 + 一行三個，隨機位置) ====================
+        function getCurrentLevelConfig() {
+            const lvlIndex = Math.min(Math.floor((state.round - 1) / 5), levelConfigs.length - 1);
+            return levelConfigs[lvlIndex];
+        }
+
+        function startRound() {
+            state.solvedThisRound = false;
+            document.getElementById('next-btn').classList.add('hidden');
+            document.getElementById('sub-hint').classList.remove('hidden');
+
+            const lvlCfg = getCurrentLevelConfig();
+            document.getElementById('level-badge').textContent = lvlCfg.title;
+            document.getElementById('level-train').textContent = `訓練：${lvlCfg.train}`;
+            document.getElementById('round-display').textContent = state.round;
+
+            const rem = 5 - ((state.round - 1) % 5);
+            document.getElementById('rounds-to-next').textContent = lvlCfg.level === 6 ? '已最高級' : `${rem}`;
+
+            const fb = document.getElementById('feedback-banner');
+            fb.textContent = '👀 5 隻入面邊一隻唔同呢？';
+            fb.className = 'bg-white/90 border-2 border-pink-200 px-4 py-1 rounded-full font-black text-sm sm:text-base text-pink-600 shadow-xs';
+
+            let baseProps = {};
+            let diffProps = {};
+
+            switch (lvlCfg.type) {
+                case 'bow_color':
+                    baseProps = { bowColor: '#FF69B4' };
+                    diffProps = { bowColor: '#0EA5E9' };
+                    break;
+                case 'shirt_color':
+                    baseProps = { shirtTheme: 'pink' };
+                    diffProps = { shirtTheme: 'purple' };
+                    break;
+                case 'expression':
+                    baseProps = { expression: 'normal' };
+                    diffProps = { expression: 'happy' };
+                    break;
+                case 'whiskers':
+                    baseProps = { whiskers: 6 };
+                    diffProps = { whiskers: 5 };
+                    break;
+                case 'bow_side':
+                    baseProps = { bowSide: 'right' };
+                    diffProps = { bowSide: 'left' };
+                    break;
+                case 'double_diff':
+                    baseProps = { bowColor: '#FF69B4', shirtTheme: 'pink' };
+                    diffProps = { bowColor: '#0EA5E9', shirtTheme: 'purple' };
+                    break;
+            }
+
+            let roundItems = [
+                { isDiff: false, props: baseProps },
+                { isDiff: false, props: baseProps },
+                { isDiff: false, props: baseProps },
+                { isDiff: false, props: baseProps },
+                { isDiff: true,  props: diffProps }
+            ];
+
+            for (let i = roundItems.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [roundItems[i], roundItems[j]] = [roundItems[j], roundItems[i]];
+            }
+
+            state.cards = roundItems;
+            renderRow();
+        }
+
+        function renderRow() {
+            const container = document.getElementById('kitty-row-container');
+
+            // 單張 Hello Kitty 卡片：高 3cm × 寬 8cm (1:1 比例)
+            const buildCard = (item, idx) => `
+                <button
+                    onclick="onSelectKitty(${idx})"
+                    id="kitty-slot-${idx}"
+                    class="kitty-1to1-card relative bg-white hover:bg-pink-50 border-3 border-pink-300 rounded-2xl px-2.5 py-1 flex items-center justify-between gap-2 transition-transform active:scale-95 shadow-sm shrink-0"
+                >
+                    <span class="text-xs font-black text-pink-500 bg-pink-100 px-2 py-0.5 rounded-full shrink-0">
+                        ${idx + 1}號
+                    </span>
+                    <div class="h-full flex-1 flex items-center justify-end pointer-events-none">
+                        ${renderKittySVG(item.props)}
+                    </div>
+
+                    <!-- 答對時彈出的黃色圓圈 -->
+                    <div id="ring-${idx}" class="hidden absolute inset-0.5 rounded-2xl yellow-circle-mark pointer-events-none"></div>
+
+                    <!-- 答對時跳出的「+5分」標籤 -->
+                    <div id="plus-one-${idx}" class="hidden absolute -top-3 right-2 bg-amber-400 text-amber-950 border-2 border-white font-black text-xs px-2 py-0.5 rounded-full shadow-lg pointer-events-none">
+                        +5分
+                    </div>
+                </button>
+            `;
+
+            // 第一行 2 個、第二行 3 個
+            const row1 = state.cards.slice(0, 2).map((item, idx) => buildCard(item, idx)).join('');
+            const row2 = state.cards.slice(2, 5).map((item, idx) => buildCard(item, idx + 2)).join('');
+
+            container.innerHTML = `
+                <div class="flex flex-wrap justify-center gap-3 w-full">
+                    ${row1}
+                </div>
+                <div class="flex flex-wrap justify-center gap-3 w-full">
+                    ${row2}
+                </div>
+            `;
+        }
+
+        // ==================== 7. 點擊判定 ====================
+        function onSelectKitty(index) {
+            if (state.timerExpired || state.solvedThisRound) return;
+
+            const chosen = state.cards[index];
+            const slotEl = document.getElementById(`kitty-slot-${index}`);
+            const fb = document.getElementById('feedback-banner');
+
+            if (chosen.isDiff) {
+                state.solvedThisRound = true;
+                state.score += 5;
+                saveData();
+                updateScoreUI();
+
+                playSound('ding');
+
+                document.getElementById(`ring-${index}`).classList.remove('hidden');
+                const plusEl = document.getElementById(`plus-one-${index}`);
+                plusEl.classList.remove('hidden');
+                plusEl.classList.add('plus-one-pop');
+
+                slotEl.classList.add('border-amber-400', 'bg-amber-50');
+
+                fb.textContent = '🎉 搵啱喇！好犀利呀！+5分！';
+                fb.className = 'bg-emerald-100 border-2 border-emerald-400 px-4 py-1 rounded-full font-black text-sm sm:text-base text-emerald-700 shadow-xs';
+
+                document.getElementById('sub-hint').classList.add('hidden');
+                document.getElementById('next-btn').classList.remove('hidden');
+            } else {
+                playSound('wrong');
+                slotEl.classList.remove('animate-gentle-shake');
+                void slotEl.offsetWidth;
+                slotEl.classList.add('animate-gentle-shake');
+
+                fb.textContent = '😊 再睇下啦，邊一隻有啲唔同呢？';
+                fb.className = 'bg-amber-50 border-2 border-amber-300 px-4 py-1 rounded-full font-black text-sm sm:text-base text-amber-700 shadow-xs';
+            }
+        }
+
+        function nextRound() {
+            state.round += 1;
+            saveData();
+            startRound();
+        }
+
+        // ==================== 8. 夾公仔禮品店與即時換裝 ====================
+        let activeShopTab = 'accessory';
+
+        function openGiftShop() {
+            document.getElementById('shop-modal').classList.remove('hidden');
+            updateShopPreview();
+            renderShopItems();
+        }
+
+        function closeGiftShop() {
+            document.getElementById('shop-modal').classList.add('hidden');
+            if (!state.solvedThisRound) {
+                startRound();
+            }
+        }
+
+        function setShopTab(tab) {
+            activeShopTab = tab;
+            document.querySelectorAll('.shop-tab-btn').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.className = 'shop-tab-btn py-2 px-1 rounded-xl font-black text-xs sm:text-sm bg-pink-500 text-white shadow';
+                } else {
+                    btn.className = 'shop-tab-btn py-2 px-1 rounded-xl font-black text-xs sm:text-sm bg-white text-pink-600';
+                }
+            });
+            renderShopItems();
+        }
+
+        function updateShopPreview() {
+            document.getElementById('shop-score-display').textContent = state.score;
+            document.getElementById('shop-mini-preview').innerHTML = renderKittySVG();
+
+            const names = [];
+            if (state.equipped.limited) {
+                const lim = shopItems.find(i => i.id === state.equipped.limited);
+                if (lim) names.push(lim.name);
+            } else {
+                const acc = shopItems.find(i => i.id === state.equipped.accessory);
+                const out = shopItems.find(i => i.id === state.equipped.outfit);
+                const skn = shopItems.find(i => i.id === state.equipped.skin);
+                if (acc) names.push(acc.name);
+                if (out) names.push(out.name);
+                if (skn) names.push(skn.name);
+            }
+            document.getElementById('current-look-text').textContent = names.length ? names.join(' + ') : '經典原裝造型';
+        }
+
+        function renderShopItems() {
+            const grid = document.getElementById('claw-grid');
+            const list = shopItems.filter(item => item.tab === activeShopTab);
+
+            grid.innerHTML = list.map(item => {
+                const isUnlocked = state.unlocked.includes(item.id);
+                const isEquipped =
+                    (item.slot === 'accessory' && state.equipped.accessory === item.id && !state.equipped.limited) ||
+                    (item.slot === 'outfit' && state.equipped.outfit === item.id && !state.equipped.limited) ||
+                    (item.slot === 'skin' && state.equipped.skin === item.id && !state.equipped.limited) ||
+                    (item.slot === 'limited' && state.equipped.limited === item.id);
+
+                let displayName = item.name;
+                let displayDesc = item.desc;
+                if (item.id === 'snk_real') {
+                    displayName = `真實獎勵：${state.realRewardText}`;
+                    displayDesc = '儲夠 25 分搵爸爸媽媽兌現！';
+                }
+
+                let actionBtn = '';
+                if (item.tab === 'snack') {
+                    actionBtn = `
+                        <button onclick="redeemItem('${item.id}')" class="kawaii-btn bg-amber-400 hover:bg-amber-500 text-amber-950 font-black w-full py-2 rounded-xl text-xs sm:text-sm" style="box-shadow: 0 3px 0 #D97706;">
+                            ⭐ ${item.cost}分 兌換
+                        </button>
+                    `;
+                } else if (isEquipped) {
+                    actionBtn = `
+                        <button disabled class="bg-emerald-500 text-white font-black w-full py-2 rounded-xl text-xs sm:text-sm">
+                            ✔ 著緊喺身
+                        </button>
+                    `;
+                } else if (isUnlocked) {
+                    actionBtn = `
+                        <button onclick="equipItem('${item.id}')" class="bg-pink-500 hover:bg-pink-600 text-white font-black w-full py-2 rounded-xl text-xs sm:text-sm shadow">
+                            ✨ 即刻著上身
+                        </button>
+                    `;
+                } else {
+                    actionBtn = `
+                        <button onclick="redeemItem('${item.id}')" class="kawaii-btn bg-rose-500 hover:bg-rose-600 text-white font-black w-full py-2 rounded-xl text-xs sm:text-sm">
+                            ⭐ ${item.cost}分 換取
+                        </button>
+                    `;
+                }
+
+                const parentEditBtn = item.id === 'snk_real'
+                    ? `<button onclick="openParentModal()" class="text-[11px] text-amber-600 underline font-bold mt-1">⚙️ 家長修改獎勵</button>`
+                    : '';
+
+                return `
+                    <div class="claw-slot rounded-2xl p-3 flex flex-col items-center text-center justify-between relative">
+                        <div class="w-full">
+                            <div class="text-4xl sm:text-5xl bg-white w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center mx-auto mb-2 border-2 border-pink-200 shadow-xs">
+                                ${item.icon}
+                            </div>
+                            <h3 class="font-black text-sm sm:text-base text-stone-800">${displayName}</h3>
+                            <p class="text-[11px] font-bold text-stone-500 mt-0.5 mb-3">${displayDesc}</p>
+                        </div>
+                        <div class="w-full">
+                            ${actionBtn}
+                            ${parentEditBtn}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function redeemItem(id) {
+            const item = shopItems.find(i => i.id === id);
+            if (!item) return;
+
+            if (state.score < item.cost) {
+                playSound('wrong');
+                showMsg('🍓', '積分未夠呀！', `換「${item.name}」需要 ${item.cost} 分，繼續玩找不同儲分啦！`);
+                return;
+            }
+
+            state.score -= item.cost;
+            playSound('gift');
+
+            if (item.tab === 'snack') {
+                if (item.id === 'snk_cookie') {
+                    closeGiftShop();
+                    triggerEatingAnimation('🍪', 'Kitty 正在「卡滋卡滋」食曲奇！好好味呀～');
+                } else if (item.id === 'snk_icecream') {
+                    closeGiftShop();
+                    triggerEatingAnimation('🍨', 'Kitty 正在舔士多啤梨雪糕！冰涼又甜蜜～');
+                } else if (item.id === 'snk_real') {
+                    showMsg('🎟️', '成功兌換真實獎勵！', `快啲攞俾爸爸媽媽睇：【${state.realRewardText}】！`);
+                }
+            } else {
+                if (!state.unlocked.includes(item.id)) {
+                    state.unlocked.push(item.id);
+                }
+                equipItem(item.id, false);
+                showMsg(item.icon, '換到新造型喇！', `「${item.name}」已經即刻著咗上身，下一局就會見到！`);
+            }
+
+            saveData();
+            updateScoreUI();
+            updateShopPreview();
+            renderShopItems();
+        }
+
+        function equipItem(id, playClick = true) {
+            const item = shopItems.find(i => i.id === id);
+            if (!item) return;
+
+            if (item.slot === 'limited') {
+                state.equipped.limited = item.id;
+            } else {
+                state.equipped.limited = null;
+                state.equipped[item.slot] = item.id;
+            }
+
+            saveData();
+            updateShopPreview();
+            renderShopItems();
+        }
+
+        function resetDefaultLook() {
+            state.equipped = {
+                accessory: 'acc_default',
+                outfit: 'out_default',
+                skin: 'skin_default',
+                limited: null
+            };
+            saveData();
+            updateShopPreview();
+            renderShopItems();
+        }
+
+        function triggerEatingAnimation(emoji, text) {
+            const stage = document.getElementById('eating-stage');
+            document.getElementById('eating-emoji').textContent = emoji;
+            document.getElementById('eating-text').textContent = text;
+            stage.classList.remove('hidden');
+            setTimeout(() => {
+                stage.classList.add('hidden');
+            }, 4500);
+        }
+
+        // ==================== 9. 家長設定真實獎勵與 15 分鐘小鬧鐘 ====================
+        function openParentModal() {
+            document.getElementById('real-reward-input').value = state.realRewardText;
+            document.getElementById('parent-reward-modal').classList.remove('hidden');
+        }
+
+        function closeParentModal() {
+            document.getElementById('parent-reward-modal').classList.add('hidden');
+        }
+
+        function saveRealReward() {
+            const val = document.getElementById('real-reward-input').value.trim();
+            if (val) {
+                state.realRewardText = val;
+                saveData();
+                renderShopItems();
+            }
+            closeParentModal();
+        }
+
+        function startTimer() {
+            setInterval(() => {
+                if (state.timerExpired) return;
+                if (state.secondsLeft > 0) {
+                    state.secondsLeft -= 1;
+                    const mins = String(Math.floor(state.secondsLeft / 60)).padStart(2, '0');
+                    const secs = String(state.secondsLeft % 60).padStart(2, '0');
+                    document.getElementById('timer-display').textContent = `${mins}:${secs}`;
+                } else {
+                    state.timerExpired = true;
+                    document.getElementById('timesup-kitty').innerHTML = renderKittySVG();
+                    document.getElementById('timesup-modal').classList.remove('hidden');
+                }
+            }, 1000);
+        }
+
+        function resetTimerForParent() {
+            state.secondsLeft = 15 * 60;
+            state.timerExpired = false;
+            document.getElementById('timesup-modal').classList.add('hidden');
+        }
+
+        // ==================== 10. UI 更新與本地儲存 ====================
+        function updateScoreUI() {
+            document.getElementById('score-display').textContent = `${state.score} 分`;
+            document.getElementById('shop-score-display').textContent = state.score;
+        }
+
+        function showMsg(icon, title, body) {
+            document.getElementById('msg-icon').textContent = icon;
+            document.getElementById('msg-title').textContent = title;
+            document.getElementById('msg-body').textContent = body;
+            document.getElementById('msg-modal').classList.remove('hidden');
+        }
+
+        function closeMsgModal() {
+            document.getElementById('msg-modal').classList.add('hidden');
+        }
+
+        function saveData() {
+            localStorage.setItem('hkCantoneseSpotDiff_v1', JSON.stringify({
+                score: state.score,
+                round: state.round,
+                unlocked: state.unlocked,
+                equipped: state.equipped,
+                realRewardText: state.realRewardText
+            }));
+        }
+
+        function loadData() {
+            const raw = localStorage.getItem('hkCantoneseSpotDiff_v1');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    state.score = parsed.score ?? 0;
+                    state.round = parsed.round ?? 1;
+                    state.unlocked = parsed.unlocked || ['acc_default'];
+                    state.equipped = parsed.equipped || { accessory: 'acc_default', outfit: 'out_default', skin: 'skin_default', limited: null };
+                    state.realRewardText = parsed.realRewardText || '食一次雪糕 🍦';
+                } catch (e) {}
+            }
+            updateScoreUI();
+            startRound();
+            startTimer();
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
